@@ -24,39 +24,88 @@ echo File path: ~/program_files
 echo --------------------------------
 
 echo --------------------------------
-echo Install the python pip installer
+echo Checking Operating System
 echo --------------------------------
-chmod a+rwx "$(pwd)"
-pip3 install virtualenv
-
-echo "Enter your Python version here: "
-read PYVERSION
-
-
-list_of_allowed_versions="3.9,3.10,3.11"
-
-if exists_in_list "$list_of_allowed_versions" "," $PYVERSION; then
-    echo "Version input allowed. Installation will continue."
+if [ -f /etc/os-release ]; then
+    . /etc/os-release
+    if [[ "$ID" == "ubuntu" || "$ID" == "debian" ]]; then
+        echo "OS Detected: Ubuntu/Debian ($PRETTY_NAME)"
+        if ! command -v dot &> /dev/null; then
+            echo "Note: Graphviz (dot) not found. It may be required by the 'graphviz' Python package."
+            echo "You can install it by running: sudo apt-get install graphviz"
+        fi
+        if ! command -v pg_config &> /dev/null; then
+            echo "Note: pg_config not found. It is required to build the 'psycopg2' Python package."
+            echo "You can install it by running: sudo apt-get install libpq-dev python3-dev gcc"
+        fi
+    elif [[ "$ID" == "fedora" ]]; then
+        echo "OS Detected: Fedora ($PRETTY_NAME)"
+        if ! command -v dot &> /dev/null; then
+            echo "Note: Graphviz (dot) not found. It may be required by the 'graphviz' Python package."
+            echo "You can install it by running: sudo dnf install graphviz"
+        fi
+        if ! command -v pg_config &> /dev/null; then
+            echo "Note: pg_config not found. It is required to build the 'psycopg2' Python package."
+            echo "You can install it by running: sudo dnf install libpq-devel python3-devel gcc"
+        fi
+    else
+        echo "OS Detected: $PRETTY_NAME"
+    fi
 else
-    echo "Input not in the list of allowed versions restart the installation with an allowed version." 1>&2 
-	exit 1 
+    echo "Could not detect OS."
 fi
+
+# Ensure uv is installed
+if ! command -v uv &> /dev/null; then
+    echo --------------------------------
+    echo Installing uv...
+    echo --------------------------------
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    source $HOME/.local/bin/env
+else
+    echo "uv is already installed."
+fi
+
+echo ---------------------------------------------
+echo Finding suitable Python version
+echo ---------------------------------------------
+# Check for Python 3.11, 3.10, 3.9 in order of preference
+PYVERSION=""
+for v in "3.11" "3.10" "3.9"; do
+    if command -v python$v &> /dev/null; then
+        PYVERSION=$v
+        echo "Found Python $PYVERSION on system."
+        break
+    fi
+done
+
+if [ -z "$PYVERSION" ]; then
+    echo "No suitable Python version (3.9, 3.10, 3.11) found on the system."
+    echo "uv will automatically download Python 3.11 for the virtual environment."
+    PYVERSION="3.11"
+fi
+
 
 cd "$(pwd)"
 cd ..
-virtualenv -p /usr/bin/python$PYVERSION venv
+
+echo ---------------------------------------------
+echo Create virtual environment with uv
+echo ---------------------------------------------
+uv python install $PYVERSION
+uv venv --python $PYVERSION venv
 . venv/bin/activate
 
 echo ---------------------------------------------
-echo Download and install required python packages
+echo Download and install required python packages with uv
 echo ---------------------------------------------
 
-pip3 install -r ./requirements.txt
+uv pip install -r ./requirements.txt
 
 echo ----------------------
 echo Installation completed
 echo ----------------------
-python3 -m streamlit run "program_files/GUI_st/1_Main_Application.py"
+uv run streamlit run "program_files/GUI_st/1_Main_Application.py"
 
 exit
 
